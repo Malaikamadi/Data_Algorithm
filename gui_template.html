@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DCOMP320 Algorithm Visualizer</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#152d37;background:#eef4ef;--line:#c9d8ce;--accent:#096657;--dark:#133b37}
+*{box-sizing:border-box}body{margin:0} header{background:var(--dark);color:white;padding:30px max(20px,calc((100vw - 1040px)/2)) 24px}
+header p{margin:0;color:#acddd2;font-size:.82rem;font-weight:700;letter-spacing:.1em}h1{margin:6px 0 0;font-size:clamp(1.65rem,5vw,2.55rem)}
+main{max-width:1080px;margin:auto;padding:20px}nav,.controls{display:flex;flex-wrap:wrap;gap:8px}nav{margin-bottom:16px}button,select{font:inherit;padding:8px 12px;border:1px solid var(--line);background:#fff;color:inherit;border-radius:7px}button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],#play{background:var(--accent);color:#fff;border-color:var(--accent)}
+section{background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(12px,3vw,23px)}h2{margin:0 0 10px}h3{margin-bottom:8px}.controls{align-items:center}.controls label{display:flex;align-items:center;gap:8px}#status{line-height:1.45;margin:12px 0}.diagram{overflow:auto;background:#f5f9f6;border:1px solid var(--line);border-radius:9px}canvas{display:block;width:100%;height:auto;min-width:490px}#details{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;white-space:nowrap}th{background:#f0f5f1}code{overflow-wrap:anywhere;white-space:pre-wrap}details{margin-top:14px}summary{cursor:pointer;font-weight:650}
+</style>
+</head>
+<body>
+<header><p>DCOMP320</p><h1>Algorithm Visualizer</h1></header>
+<main>
+<nav aria-label="Assignment problems">
+<button data-tab="hanoi">Tower of Hanoi</button><button data-tab="tree">Tree Traversals</button><button data-tab="huffman">Huffman Coding</button><button data-tab="graph">Weighted Graphs</button>
+</nav>
+<section aria-labelledby="title">
+<h2 id="title"></h2>
+<div class="controls" id="options"></div>
+<p id="status" role="status"></p>
+<div class="diagram"><canvas width="950" height="360" id="diagram">The current step is described above.</canvas></div>
+<div class="controls" style="margin-top:14px">
+<button id="reset">Reset</button><button id="back">Previous</button><button id="next">Next</button><button id="play">Play</button>
+</div>
+<div id="details"></div>
+</section>
+</main>
+<script>
+const data = /* PROJECT_DATA */;
+const get = id => document.getElementById(id);
+const canvas = get("diagram"), ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const green = "#096657", navy = "#183844", muted = "#809991", gold = "#a25a16";
+const positions = [
+  {A:[100,85],B:[450,50],C:[780,50],D:[275,138],E:[655,128],F:[100,215],G:[205,240],H:[465,202],I:[655,227],J:[825,209],K:[350,315],L:[825,309]},
+  {A:[110,65],B:[345,55],C:[675,55],D:[240,157],E:[465,145],F:[830,145],G:[355,238],H:[645,232],I:[150,306],J:[530,310]}
+];
+const titles = {hanoi:"Tower of Hanoi",tree:"Binary Tree Traversals",huffman:"Huffman Coding",graph:"Weighted Graphs"};
+let tab = "hanoi", step = 0, timer = null, disks = 3, traversal = "Pre-order", figure = 0, method = "Dijkstra";
+
+function label(value,x,y,size=15,color=navy){
+  ctx.font = "600 "+size+"px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = color; ctx.fillText(value,x,y);
+}
+function line(a,b,color=muted,width=2){
+  ctx.strokeStyle=color; ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();
+}
+function node(value,[x,y],active=false,r=17){
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=active?green:"#ffffff";ctx.fill();
+  ctx.lineWidth=2;ctx.strokeStyle=active?green:muted;ctx.stroke();label(value,x,y,r>16?15:12,active?"#fff":navy);
+}
+function graph(){return data.graphs[figure];}
+function limit(){
+  if(tab==="hanoi")return data.hanoi[disks].length;
+  if(tab==="tree")return data.traversals[traversal].length;
+  if(tab==="huffman")return data.merges.length;
+  return method==="Dijkstra"?graph().trace.length:graph().mst.length;
+}
+function table(headers,rows){
+  return "<table><thead><tr>"+headers.map(x=>"<th>"+x+"</th>").join("")+"</tr></thead><tbody>"+
+    rows.map(row=>"<tr>"+row.map(x=>"<td>"+x+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+}
+function hanoi(){
+  const moves = data.hanoi[disks], pegs = {A:Array.from({length:disks},(_,i)=>disks-i), B:[], C:[]};
+  let last;
+  for(let i=0;i<step;i++){
+    last=moves[i];
+    pegs[last[2]].push(pegs[last[1]].pop());
+  }
+  Object.entries(pegs).forEach(([peg,stack],i)=>{
+    const x=165+i*310;
+    line([x,78],[x,300],muted,5);line([x-120,300],[x+120,300],navy,4);
+    label(peg,x,329,18);
+    stack.forEach((disk,j)=>{
+      const width=36+disk*18,y=286-j*20;
+      ctx.fillStyle=last && peg===last[2] && disk===last[0]?gold:green;
+      ctx.fillRect(x-width/2,y,width,15);label(disk,x,y+8,11,"#fff");
+    });
+  });
+  get("status").textContent=last?`Move ${step} / ${moves.length} · Disk ${last[0]} from ${last[1]} to ${last[2]}`:
+    `Start · Move ${disks} disk(s) from A to C using B. Total moves: ${moves.length}.`;
+  get("details").innerHTML="<h3>Peg stacks · bottom to top</h3>"+table(["Peg","Disks"],Object.entries(pegs).map(([peg,d])=>[peg,"["+d.join(", ")+"]"]));
+}
+function tree(){
+  const order=data.traversals[traversal], visits=order.slice(0,step), points={};
+  const ranks=new Map(visits.map((value,i)=>[value,i+1]));
+  for(let n=1;n<=31;n++){
+    const level=Math.floor(Math.log2(n)), first=2**level;
+    points[n]=[(n-first+.5)*W/first,39+level*68];
+    if(n>1)line(points[Math.floor(n/2)],points[n]);
+  }
+  for(let n=1;n<=31;n++){
+    node(n,points[n],ranks.has(n),15);
+    if(ranks.has(n))label("#"+ranks.get(n),points[n][0],points[n][1]+23,11,green);
+  }
+  get("status").textContent=step?`${traversal} · Visit ${step} of 31 · Node ${visits.at(-1)}`:`${traversal} · 31 nodes. Press Next to visit the first node.`;
+  get("details").innerHTML="<h3>Visit sequence</h3><p>"+(visits.join(" → ") || "Ready to start")+"</p>";
+}
+function huffman(){
+  let groups=Object.fromEntries(Object.entries(data.frequencies).map(([s,w])=>[s,{s,w}]));
+  data.merges.slice(0,step).forEach(([a,aw,b,bw,w])=>{
+    const left=groups[a],right=groups[b];
+    delete groups[a];delete groups[b];
+    groups[a+b]={s:a+b,w,left,right};
+  });
+  const forest=Object.values(groups).sort((a,b)=>a.w-b.w);
+  function draw(root,x,y,spread){
+    if(root.left){
+      const children=[root.left,root.right];
+      children.forEach((child,i)=>{
+        const next=x+(i?spread:-spread);
+        line([x,y],[next,y+64]);label(i,(x+next)/2+(i?11:-11),y+31,12);
+        draw(child,next,y+64,spread*.56);
+      });
+    }
+    node(root.w,[x,y],Boolean(root.left));
+    label(root.s,x,y-27,13);
+  }
+  forest.forEach((root,i)=>draw(root,(i+.5)*W/forest.length,58,Math.min(144,W/forest.length*.24)));
+  const merge=data.merges[step-1];
+  get("status").textContent=merge?`Merge ${step} / ${limit()} · ${merge[0]} (${merge[1]}) + ${merge[2]} (${merge[3]}) → ${merge[4]}`:"Start · The heap holds five weighted symbols.";
+  const done=step===limit();
+  get("details").innerHTML="<h3>"+(done?"Huffman codes":"Current heap groups")+"</h3>"+(done?
+    table(["Symbol","Frequency","Code","Bits used"],Object.entries(data.frequencies).map(([s,w])=>[s,w,data.codes[s],w*data.codes[s].length]))+
+    "<p><strong>Encoded payload · "+data.encoded.length+" bits</strong></p><code>"+data.encoded+"</code>":
+    table(["Group","Weight"],forest.map(root=>[root.s,root.w])));
+}
+function weighted(){
+  const g=graph(), pos=positions[figure], mst=method==="Prim";
+  const selected=mst?g.mst.slice(0,step):[];
+  const settled=mst?[]:g.trace.slice(0,step);
+  const active=new Set(mst?["A",...selected.flatMap(([a,b])=>[a,b])]:settled.map(([v])=>v));
+  const recent=settled.at(-1);
+  const destination=!mst && step===limit()?g.routes.find(row=>row[0]==="L"):null;
+  const route=destination?.[2];
+  const highlight=selected.concat(route?route.slice(1).map((v,i)=>[route[i],v]):[]);
+  g.edges.forEach(([a,b])=>{
+    const on=highlight.some(([u,v])=>(u===a&&v===b)||(u===b&&v===a));
+    line(pos[a],pos[b],on?green:muted,on?4:2);
+  });
+  g.edges.forEach(([a,b,w])=>{
+    const x=(pos[a][0]+pos[b][0])/2,y=(pos[a][1]+pos[b][1])/2;
+    ctx.fillStyle="#f5f9f6";ctx.fillRect(x-11,y-11,22,18);label(w,x,y-2,13);
+  });
+  g.vertices.forEach(v=>node(v,pos[v],active.has(v)));
+  const total=selected.reduce((sum,edge)=>sum+edge[2],0);
+  if(mst){
+    get("status").textContent=`Prim from A · ${step} / ${limit()} edges · Running weight ${total}`;
+  }else{
+    get("status").textContent=recent?`Dijkstra · Settle ${recent[0]} at ${recent[1]} · ${step} / ${limit()}`:"Dijkstra from A · Press Next to settle the first vertex.";
+  }
+  const result=mst?table(["From","To","Weight"],selected):
+    table(["Vertex","Cost from A","Route"],g.routes.filter(([v])=>active.has(v)).map(([v,c,path])=>[v,c,path.join(" → ")]));
+  const updates=recent?Object.entries(recent[2]).map(([v,c])=>v+" = "+c).join(", "):"";
+  get("details").innerHTML="<h3>"+(mst?"Selected edges":"Settled destinations")+"</h3>"+result+
+    (recent?"<p><strong>Distance updates:</strong> "+(updates||"None")+"</p>":"")+
+    (route?"<p><strong>A → L:</strong> "+route.join(" → ")+" · Cost "+destination[1]+"</p>":"")+
+    (!mst && step===limit() && figure===1?"<p>Figure 2 has vertices A through J.</p>":"")+
+    "<details><summary>Adjacency matrix</summary>"+table(["Vertex",...g.vertices],g.matrix.map((row,i)=>[g.vertices[i],...row]))+"</details>";
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ({hanoi,tree,huffman,graph:weighted})[tab]();
+  get("back").disabled=step===0;
+  get("next").disabled=step===limit();
+  get("play").disabled=step===limit();
+  get("play").textContent=timer?"Pause":"Play";
+}
+function stop(){clearInterval(timer);timer=null;}
+function restart(){stop();step=0;draw();}
+function select(labelText,values,current,onChange){
+  const container=document.createElement("label");
+  container.textContent=labelText;
+  const input=document.createElement("select");
+  Object.entries(values).forEach(([value,title])=>input.add(new Option(title,value)));
+  input.value=current;
+  input.onchange=()=>{onChange(input.value);restart();};
+  container.append(input);get("options").append(container);
+}
+function openTab(name){
+  tab=name;get("title").textContent=titles[tab];get("options").replaceChildren();
+  document.querySelectorAll("[data-tab]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.tab===tab)));
+  if(tab==="hanoi")select("Disks",Object.fromEntries(Object.keys(data.hanoi).map(n=>[n,n])),disks,n=>{disks=Number(n);});
+  if(tab==="tree")select("Traversal",Object.fromEntries(Object.keys(data.traversals).map(x=>[x,x])),traversal,x=>{traversal=x;});
+  if(tab==="graph"){
+    select("Figure",{0:"Figure 1",1:"Figure 2"},figure,x=>{figure=Number(x);});
+    select("Algorithm",{Dijkstra:"Dijkstra",Prim:"Prim"},method,x=>{method=x;});
+  }
+  restart();
+}
+document.querySelectorAll("[data-tab]").forEach(button=>{button.onclick=()=>openTab(button.dataset.tab);});
+get("reset").onclick=restart;
+get("back").onclick=()=>{stop();step=Math.max(0,step-1);draw();};
+get("next").onclick=()=>{stop();step=Math.min(limit(),step+1);draw();};
+get("play").onclick=()=>{
+  if(timer){stop();draw();return;}
+  timer=setInterval(()=>{step++;if(step>=limit())stop();draw();},550);
+  draw();
+};
+openTab(tab);
+</script>
+</body>
+</html>
